@@ -40,7 +40,7 @@
         <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl shadow-md">🏫</div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-xl font-black text-slate-900">학교 모의주식 호스트 전광판</h1>
+            <h1 class="text-xl font-black text-slate-900">학교 모의주식 호스트 전광판 (시즌 2)</h1>
             <span id="adRoundBadge" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-black">0 / 10 라운드</span>
             <span id="connBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">연결 중...</span>
           </div>
@@ -64,7 +64,7 @@
         <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-black text-slate-900">📈 실시간 종목 전광판</h2>
-            <span class="text-xs text-slate-400">5% 단위 · 속보 공개 후 다음 라운드에 시세 반영</span>
+            <span class="text-xs text-slate-400">5% 단위 · 속보 공개 후 다음 라운드/종료 시 시세 반영</span>
           </div>
           <div id="adStockGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
         </section>
@@ -162,88 +162,89 @@
       }
     });
 
-    // ================= 공통 데이터 & 유틸 (v2 기준: 5% 단위 / 기본 -20%~+30%) =================
+    // ================= 시즌 2 종목 & 시나리오 (5% 단위 / 기본 -20%~+30% / 대폭등·대폭락 각 1회) =================
     const INITIAL_CASH = 1000000;
     const ROUND_SECONDS = 240; // 4분
 
     const BASE_STOCKS = [
-      { id: 'meal',    name: '급식전자',     desc: '급식·매점 관련주 (안정형)',     price: 10000, icon: '🍱' },
-      { id: 'sleep',   name: '수면제제약',   desc: '수업시간 졸음 관련주 (중위험)', price: 15000, icon: '😴' },
-      { id: 'yaja',    name: '야자탈출엔터', desc: '자습·조퇴 관련주 (고변동)',     price: 20000, icon: '🏃' },
-      { id: 'princ',   name: '교장쌤모터스', desc: '학교 행사·훈화 테마주',         price: 12000, icon: '🎤' },
-      { id: 'record',  name: '생기부바이오', desc: '수행·시험 관련주 (고위험)',     price: 25000, icon: '📚' }
+      { id: 'ac',     name: '에어컨시스템', desc: '냉난방·교실 환경 관련주 (안정형)', price: 10000, icon: '❄️' },
+      { id: 'snack',  name: '매점푸드',     desc: '간식·음료·빵 관련주 (중위험)',     price: 15000, icon: '🥐' },
+      { id: 'wifi',   name: '와이파이통신', desc: '데이터·태블릿·네트워크주 (고변동)', price: 20000, icon: '📶' },
+      { id: 'sports', name: '체육대회엔터', desc: '행사·스포츠·응원 테마주',           price: 12000, icon: '⚽' },
+      { id: 'exam',   name: '시험지인쇄',   desc: '내신·문제집·학업 관련주 (고위험)',  price: 25000, icon: '📄' }
     ];
 
+    // 속보는 직접적인 종목명이나 방향을 숨기고 애매하게 작성!
     const SCENARIOS = [
       {
         round: 1,
-        news: '신학기 개학! 점심시간 매점 대기줄이 운동장까지 이어졌다는 제보.',
-        hint1: '먹을거리와 학업 관련주에 훈풍이 불고, 졸음 관련주는 약세가 예상됩니다.',
-        hint2: '[확정] 급식전자 +25% 상승, 수면제제약 -15% 하락!',
-        changes: { meal: 25, sleep: -15, yaja: 10, princ: 5, record: 15 }
+        news: '오늘 아침 일기예보가 갑자기 바뀌었다. 우산을 챙겨야 할까, 반팔을 입어야 할까?',
+        hint1: '교실 온도 변화에 민감한 곳과 실내에서 쉬는 쪽에 시선이 쏠립니다.',
+        hint2: '[확정] 에어컨시스템 +25% 상승, 체육대회엔터 -15% 하락!',
+        changes: { ac: 25, snack: 10, wifi: 5, sports: -15, exam: 15 }
       },
       {
         round: 2,
-        news: '오늘 5교시 자습 감독 선생님이 갑작스럽게 교체된다는 소문 확산!',
-        hint1: '교실에 역대급 낮잠 분위기가 감돌 것 같습니다... (수면제제약 주목!)',
-        hint2: '[확정] 수면제제약 +55% 대폭등! / 야자탈출엔터 -20% 하락',
-        changes: { meal: -10, sleep: 55, yaja: -20, princ: 15, record: 10 }
+        news: '쉬는 시간, 복도 끝에서 누군가 커다란 박스를 여러 개 들고 지나가는 게 목격됐다.',
+        hint1: '잠시 후 배가 고파지거나 손이 심심해질 수도 있는 상황입니다.',
+        hint2: '[확정] 매점푸드 +55% 대폭등! / 시험지인쇄 -20% 하락',
+        changes: { ac: -10, snack: 55, wifi: 15, sports: 10, exam: -20 }
       },
       {
         round: 3,
-        news: '속보: 교장 선생님, 월요일 훈화 말씀 원고를 집에 두고 오셨다!',
-        hint1: '마이크를 잡은 분의 행보에 시장이 폭발적으로 들썩이고 있습니다!',
-        hint2: '[확정] 교장쌤모터스 +60% 대폭등! / 생기부바이오 -15% 하락',
-        changes: { meal: 10, sleep: -15, yaja: 20, princ: 60, record: -15 }
+        news: '학교 행정실 공지: 오늘 오후 3시부터 건물 내 일부 시설 점검이 있을 예정입니다.',
+        hint1: '연결이 끊기거나 화면이 멈출 수 있다는 이야기가 돕니다...',
+        hint2: '[확정] 와이파이통신 -40% 대폭락! / 에어컨시스템 +20% 상승',
+        changes: { ac: 20, snack: -10, wifi: -40, sports: 15, exam: 10 }
       },
       {
         round: 4,
-        news: '긴급 공지: 다음 주 화요일 수행평가 3개가 같은 날로 몰렸다!',
-        hint1: '학생들의 한숨 소리가 깊어지며 학업 관련 종목에 큰 충격이 옵니다...',
-        hint2: '[확정] 생기부바이오 -40% 대폭락! / 수면제제약 +25% 상승',
-        changes: { meal: 15, sleep: 25, yaja: -15, princ: -10, record: -40 }
+        news: '교무실에서 복사기 소리가 쉬지 않고 들려온다는 제보가 들어왔다.',
+        hint1: '종이 냄새가 가득한 곳과 운동장을 뛰는 곳의 희비가 엇갈립니다.',
+        hint2: '[확정] 시험지인쇄 +65% 대폭등! / 체육대회엔터 -20% 하락',
+        changes: { ac: 15, snack: 10, wifi: -15, sports: -20, exam: 65 }
       },
       {
         round: 5,
-        news: '오늘 급식 메뉴 긴급 변경: 떡볶이 → 수제 등심 돈가스 & 샤인머스캣 확정!',
-        hint1: '급식실 앞에서 벌써부터 전교생 환호성이 터져 나왔습니다!',
-        hint2: '[확정] 급식전자 +65% 대폭등! / 교장쌤모터스 -20% 하락',
-        changes: { meal: 65, sleep: -20, yaja: 15, princ: -20, record: 10 }
+        news: '점심시간 방송: "오늘 방과 후 일정에 작은 변동이 생길 수도 있습니다."',
+        hint1: '밖에 나갈 준비를 하던 학생들 사이에서 술렁임이 커지고 있습니다.',
+        hint2: '[확정] 체육대회엔터 +60% 대폭등! / 매점푸드 -15% 하락',
+        changes: { ac: -15, snack: -15, wifi: 20, sports: 60, exam: 10 }
       },
       {
         round: 6,
-        news: '교육청 공문: 오늘 전교생 야간자율학습 1교시 단축 검토 중!',
-        hint1: '하교 시계를 바라보는 눈빛들이 뜨거워집니다. 수면제제약은 크게 주의하세요!',
-        hint2: '[확정] 야자탈출엔터 +30% 상승, 수면제제약 -40% 대폭락!',
-        changes: { meal: -10, sleep: -40, yaja: 30, princ: 10, record: -15 }
+        news: '중앙 제어 시스템에서 이상 신호가 감지되었다는 짧은 안내가 떴다.',
+        hint1: '쾌적한 실내 환경을 유지하던 쪽에 찬바람이 불 수 있습니다.',
+        hint2: '[확정] 에어컨시스템 -40% 대폭락! / 매점푸드 +25% 상승',
+        changes: { ac: -40, snack: 25, wifi: 15, sports: 10, exam: -10 }
       },
       {
         round: 7,
-        news: '비상! 매점 냉동고 고장 발생으로 아이스크림·냉동만두 전량 회수 소동.',
-        hint1: '먹거리 시장에 역대급 찬바람이 불어닥칠 것으로 예상됩니다...',
-        hint2: '[확정] 급식전자 -40% 대폭락! / 생기부바이오 +25% 상승',
-        changes: { meal: -40, sleep: 15, yaja: -15, princ: 20, record: 25 }
+        news: '익명 커뮤니티에 "이번 주 금요일에 뭔가 큰 게 온다"는 글이 올라왔다.',
+        hint1: '스마트 기기나 검색을 많이 하게 되는 분위기가 형성되고 있습니다.',
+        hint2: '[확정] 와이파이통신 +75% 대폭등! / 시험지인쇄 -15% 하락',
+        changes: { ac: 10, snack: -10, wifi: 75, sports: 20, exam: -15 }
       },
       {
         round: 8,
-        news: '담임 선생님: "생기부 세특 마감 3일 남았다, 제출 안 한 사람 전부 교무실로!"',
-        hint1: '교무실 앞이 인산인해! 학업 관련주가 로켓을 타고, 탈출 관련주는 추락합니다!',
-        hint2: '[확정] 생기부바이오 +75% 대폭등! / 야자탈출엔터 -40% 대폭락!',
-        changes: { meal: 10, sleep: -20, yaja: -40, princ: -15, record: 75 }
+        news: '보건실과 매점 근처에서 긴급한 발걸음 소리가 이어졌다는 목격담이 나왔다.',
+        hint1: '먹거리 쪽에 예상치 못한 차질이 생겼을 가능성이 높습니다.',
+        hint2: '[확정] 매점푸드 -40% 대폭락! / 에어컨시스템 +15% 상승',
+        changes: { ac: 15, snack: -40, wifi: -10, sports: 25, exam: 15 }
       },
       {
         round: 9,
-        news: '[파이널 전야] 학교 축제 취소 확정?! 학생회 긴급 회의 소집!',
-        hint1: '행사 테마주에 대형 악재가 터졌습니다. 빠르게 대피하세요!',
-        hint2: '[확정] 교장쌤모터스 -40% 대폭락! / 급식전자 +20% 상승',
-        changes: { meal: 20, sleep: 15, yaja: 25, princ: -40, record: -20 }
+        news: '[파이널 전야] 교장실 불이 늦게까지 켜져 있다. 내일 아침 발표가 심상치 않다.',
+        hint1: '학업 부담과 야외 활동 모두 크게 출렁이는 구간입니다. 조심하세요!',
+        hint2: '[확정] 시험지인쇄 -40% 대폭락! / 에어컨시스템 +55% 대폭등!',
+        changes: { ac: 55, snack: 15, wifi: -20, sports: -15, exam: -40 }
       },
       {
         round: 10,
-        news: '[최종 라운드] 교장 쌤 깜짝 선언: "오늘 전교생 야자 전면 면제 & 내일 휴교 검토!"',
-        hint1: '역대급 마지막 대반전 장세! 탈출 관련주가 폭주합니다!',
-        hint2: '[확정] 야자탈출엔터 +80% 대폭등! / 수면제제약 -20% 하락',
-        changes: { meal: 25, sleep: -20, yaja: 80, princ: 30, record: -20 }
+        news: '[최종 라운드] 마지막 종이 울리기 직전, 전교생 단톡방이 동시에 들썩이고 있다.',
+        hint1: '야외 행사 쪽의 마지막 변수에 주목하세요! 끝까지 방심 금물입니다.',
+        hint2: '[확정] 체육대회엔터 -40% 대폭락! / 와이파이통신 +30% 상승',
+        changes: { ac: 10, snack: 20, wifi: 30, sports: -40, exam: -15 }
       }
     ];
 
@@ -262,6 +263,7 @@
         news: '곧 1라운드가 시작됩니다. 잠시만 기다려 주세요!',
         timerSec: ROUND_SECONDS,
         timerRunning: false,
+        ended: false,
         stocks,
         players: {},
         miniGame: null
@@ -325,35 +327,39 @@
       renderAll();
     }
 
-    // ✅ 핵심 수정: 속보는 이번 라운드(nextR) 것을 띄우고, 시세 변동은 직전 라운드(curR) 속보에 대한 결과를 반영
-    function nextRound() {
-      const curR = currentState.round || 0;
-      if (curR > 10) return alert('이미 모든 라운드와 최종 정산이 완료되었습니다!');
-
-      const nextR = curR + 1;
-      const updatedStocks = { ...currentState.stocks };
-
-      // 직전 라운드(curR >= 1) 속보에 대한 시세 변동 반영
-      if (curR >= 1 && curR <= SCENARIOS.length) {
-        const prevSc = SCENARIOS[curR - 1];
+    // 공통: 특정 라운드의 속보 변동률을 종목에 적용
+    function applyScenarioChanges(roundNum, baseStocksMap) {
+      const updated = { ...baseStocksMap };
+      if (roundNum >= 1 && roundNum <= SCENARIOS.length) {
+        const sc = SCENARIOS[roundNum - 1];
         BASE_STOCKS.forEach(bs => {
-          const rate = prevSc.changes[bs.id] || 0;
-          const prevPrice = (updatedStocks[bs.id] && updatedStocks[bs.id].price) || bs.price;
-          updatedStocks[bs.id] = {
+          const rate = sc.changes[bs.id] || 0;
+          const prevPrice = (updated[bs.id] && updated[bs.id].price) || bs.price;
+          updated[bs.id] = {
             ...bs,
             price: Math.max(500, Math.round((prevPrice * (1 + rate / 100)) / 100) * 100),
             changeRate: rate
           };
         });
       }
+      return updated;
+    }
 
-      // 10라운드 속보까지 끝난 뒤 한 번 더 누르면 최종 시세 반영 및 거래 마감
+    function nextRound() {
+      const curR = currentState.round || 0;
+      if (currentState.ended) return alert('이미 모든 라운드와 최종 정산이 완료되었습니다!');
+
+      const nextR = curR + 1;
+      const updatedStocks = applyScenarioChanges(curR, currentState.stocks);
+
+      // 10라운드 속보 이후 최종 반영 및 마감
       if (nextR > SCENARIOS.length) {
         GAME_REF.update({
           round: 10,
           news: '[거래 마감] 모든 라운드가 종료되었습니다! 최종 수익률 랭킹을 확인하세요.',
           timerSec: 0,
           timerRunning: false,
+          ended: true,
           miniGame: null,
           stocks: updatedStocks
         });
@@ -365,22 +371,39 @@
         round: nextR,
         news: sc.news,
         timerSec: ROUND_SECONDS,
+        ended: false,
         miniGame: null,
         stocks: updatedStocks
       });
     }
 
     function toggleTimer() {
+      if (currentState.ended) return;
       GAME_REF.update({ timerRunning: !currentState.timerRunning });
     }
 
+    // ✅ 핵심 수정: 10라운드 타이머가 0이 되는 순간에도 최종 시세 변동을 자동 반영하고 마감!
     setInterval(() => {
       if (sessionStorage.getItem('SCHOOL_STOCK_ADMIN_AUTH') !== 'true') return;
-      if (!currentState.timerRunning) return;
-      if ((currentState.timerSec || 0) > 0) {
+      if (!currentState.timerRunning || currentState.ended) return;
+
+      if ((currentState.timerSec || 0) > 1) {
         GAME_REF.update({ timerSec: currentState.timerSec - 1 });
       } else {
-        GAME_REF.update({ timerRunning: false });
+        if ((currentState.round || 0) >= SCENARIOS.length) {
+          const finalStocks = applyScenarioChanges(10, currentState.stocks);
+          GAME_REF.update({
+            round: 10,
+            news: '[거래 마감] 최종 라운드 시간이 종료되어 마지막 시세가 반영되었습니다! 최종 랭킹을 확인하세요.',
+            timerSec: 0,
+            timerRunning: false,
+            ended: true,
+            miniGame: null,
+            stocks: finalStocks
+          });
+        } else {
+          GAME_REF.update({ timerSec: 0, timerRunning: false });
+        }
       }
     }, 1000);
 
@@ -418,13 +441,14 @@
         rate: ((calcTotalAsset(p, st.stocks) - INITIAL_CASH) / INITIAL_CASH) * 100
       })).sort((a, b) => b.totalAsset - a.totalAsset);
 
-      const isEnded = st.round >= 10 && st.timerSec === 0;
+      const isEnded = !!st.ended || (st.round >= 10 && st.timerSec === 0);
       document.getElementById('adRoundBadge').textContent = isEnded
         ? '10 / 10 라운드 (최종 마감)'
         : `${st.round} / 10 라운드 ${st.round === 0 ? '(입장 대기)' : ''}`;
       document.getElementById('adCurrentNews').textContent = st.news || '';
       document.getElementById('adTimer').textContent = fmtTime(st.timerSec);
       document.getElementById('btnTimerToggle').textContent = st.timerRunning ? '⏸ 일시정지' : '▶ 타이머 시작';
+      document.getElementById('btnTimerToggle').disabled = isEnded;
 
       const nextBtn = document.getElementById('btnNextRound');
       if (isEnded) {
@@ -472,7 +496,7 @@
         previewHtml = `<div class="text-slate-500">모든 라운드 시나리오와 최종 시세 반영이 완료되었습니다.</div>`;
       } else {
         if (curSc) {
-          previewHtml += `<div class="pb-1.5 mb-1.5 border-b border-slate-200 text-indigo-700"><b>다음 버튼 클릭 시 반영될 변동률 (${curSc.round}R 속보 결과):</b><br/>급식전자 ${curSc.changes.meal}% / 수면제제약 ${curSc.changes.sleep}% / 야자탈출 ${curSc.changes.yaja}% / 교장쌤 ${curSc.changes.princ}% / 생기부 ${curSc.changes.record}%</div>`;
+          previewHtml += `<div class="pb-1.5 mb-1.5 border-b border-slate-200 text-indigo-700"><b>이번 라운드 종료/다음 버튼 시 반영될 변동률 (${curSc.round}R 결과):</b><br/>에어컨시스템 ${curSc.changes.ac}% / 매점푸드 ${curSc.changes.snack}% / 와이파이통신 ${curSc.changes.wifi}% / 체육대회엔터 ${curSc.changes.sports}% / 시험지인쇄 ${curSc.changes.exam}%</div>`;
         }
         if (nextSc) {
           previewHtml += `
