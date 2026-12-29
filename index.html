@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>우리 학교 모의주식 리그</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body { font-family: 'Pretendard', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <div class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-xl flex flex-col relative pb-20">
+    
+    <!-- 입장 모달 -->
+    <div id="joinOverlay" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4 text-center">
+        <div class="text-4xl">📈</div>
+        <h1 class="text-xl font-black text-slate-900">우리 학교 모의주식 리그</h1>
+        <p class="text-xs text-slate-500">초기 자금 <b class="text-indigo-600">1,000,000원</b>으로 10라운드 동안 최고의 수익률에 도전하세요!</p>
+        <input id="nicknameInput" type="text" placeholder="학번 + 이름 (예: 20315 김철수)" maxlength="14"
+               class="w-full px-4 py-3 rounded-2xl border border-slate-300 text-center font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+               onkeydown="if(event.key==='Enter') joinGame()" />
+        <button onclick="joinGame()" class="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-extrabold shadow-lg shadow-indigo-200 active:scale-95 transition">
+          입장하기
+        </button>
+      </div>
+    </div>
+
+    <!-- 돌발 미니게임 오버레이 -->
+    <div id="studentMiniGameBanner" class="hidden fixed inset-0 bg-rose-600/95 z-40 flex flex-col items-center justify-center p-6 text-white text-center space-y-4">
+      <div class="text-5xl animate-bounce">🎮</div>
+      <div class="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold">돌발 오프라인 미니게임!</div>
+      <h2 id="smgTitle" class="text-2xl font-black">미니게임 진행 중</h2>
+      <p id="smgDesc" class="text-sm text-rose-100 leading-relaxed max-w-xs"></p>
+      <div class="pt-4 text-xs bg-black/20 rounded-xl px-4 py-2.5">
+        승리하면 선생님께 <b>코인 +1개</b>를 받아 비밀 힌트를 살 수 있습니다!
+      </div>
+      <div id="smgFrozenNotice" class="hidden text-xs font-bold text-amber-200">※ 미니게임 중에는 주식 거래가 잠시 정지됩니다.</div>
+    </div>
+
+    <!-- 학생 헤더 -->
+    <header class="bg-indigo-700 text-white px-4 pt-5 pb-5 rounded-b-3xl shadow-md">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span id="stRoundBadge" class="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">입장 대기</span>
+            <span id="connBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500">연결 중...</span>
+          </div>
+          <div class="text-xs font-bold text-indigo-100 mt-1" id="stNickname"></div>
+          <div class="text-2xl font-black tabular-nums" id="stTotalAsset">1,000,000원</div>
+          <div class="text-xs font-bold mt-0.5" id="stProfitRate">수익률 0.0%</div>
+        </div>
+        <div class="text-right space-y-1.5">
+          <div class="bg-amber-400 text-amber-950 px-3 py-1 rounded-full text-xs font-black flex items-center gap-1 justify-end shadow">
+            <span>🪙</span> <span id="stCoins">0</span>코인
+          </div>
+          <div class="text-[11px] text-indigo-200">현금: <span id="stCash" class="font-bold text-white tabular-nums">1,000,000</span>원</div>
+        </div>
+      </div>
+
+      <div class="mt-3 bg-white/10 rounded-2xl p-2.5 text-xs flex items-start gap-2">
+        <span class="shrink-0 px-1.5 py-0.5 rounded bg-rose-500 text-white font-black text-[10px]">속보</span>
+        <span id="stNewsText" class="text-indigo-50 font-medium leading-snug">곧 1라운드가 시작됩니다. 잠시만 기다려 주세요!</span>
+      </div>
+    </header>
+
+    <!-- 메인 탭 -->
+    <main class="flex-1 p-4 space-y-3">
+      <section id="stTabMarket" class="space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-sm font-extrabold text-slate-700">종목 시세 (터치하여 매수/매도)</h2>
+          <span id="stTimerText" class="text-xs font-mono font-bold text-indigo-600">04:00</span>
+        </div>
+        <div id="stockList" class="space-y-2"></div>
+      </section>
+
+      <section id="stTabHint" class="hidden space-y-3">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 space-y-1">
+          <div class="font-black text-sm flex items-center gap-1.5">🕵️ 비밀 힌트 상점 (상시 오픈)</div>
+          <p class="leading-relaxed">오프라인 미니게임에서 받은 코인으로 <b>다음 라운드</b>의 주가 변동 정보를 미리 확인하세요. 구매한 힌트는 <b>내 화면에만</b> 보입니다!</p>
+        </div>
+        <div id="hintShopContent" class="space-y-2.5"></div>
+        <div class="pt-2 space-y-2">
+          <h3 class="text-xs font-extrabold text-slate-500 px-1">내가 구매한 힌트 목록</h3>
+          <div id="myHintsList" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <section id="stTabRank" class="hidden space-y-2.5">
+        <h2 class="text-sm font-extrabold text-slate-700 px-1">실시간 수익률 TOP 랭킹</h2>
+        <div id="stRankList" class="space-y-2"></div>
+      </section>
+    </main>
+
+    <!-- 매수/매도 모달 -->
+    <div id="tradeModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <div id="tmStockName" class="text-lg font-black text-slate-900"></div>
+            <div id="tmStockDesc" class="text-xs text-slate-500"></div>
+          </div>
+          <button onclick="closeTradeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+        </div>
+        <div class="bg-slate-50 rounded-2xl p-3 flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-500">현재가</span>
+          <span id="tmPrice" class="text-lg font-black tabular-nums text-slate-900"></span>
+        </div>
+        <div class="flex items-center justify-between text-xs px-1">
+          <span class="text-slate-500">내 보유량: <b id="tmOwned" class="text-slate-800">0주</b></span>
+          <span class="text-slate-500">보유 현금: <b id="tmCash" class="text-indigo-600 tabular-nums">0원</b></span>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button onclick="setTradeQty(1)" class="py-2 rounded-xl bg-slate-100 text-xs font-bold">1주</button>
+          <button onclick="setTradeQty(5)" class="py-2 rounded-xl bg-slate-100 text-xs font-bold">5주</button>
+          <button onclick="setTradeQty('half')" class="py-2 rounded-xl bg-slate-100 text-xs font-bold">50%</button>
+          <button onclick="setTradeQty('max')" class="py-2 rounded-xl bg-slate-100 text-xs font-bold">풀매수</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="changeQty(-1)" class="w-11 h-11 rounded-xl bg-slate-100 font-black text-lg">-</button>
+          <input id="tmQtyInput" type="number" min="1" value="1" class="flex-1 h-11 rounded-xl border border-slate-300 text-center font-black text-lg tabular-nums" />
+          <button onclick="changeQty(1)" class="w-11 h-11 rounded-xl bg-slate-100 font-black text-lg">+</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="executeTrade('buy')" class="py-3.5 rounded-2xl bg-rose-500 text-white font-black shadow-md shadow-rose-200 active:scale-95">매수</button>
+          <button onclick="executeTrade('sell')" class="py-3.5 rounded-2xl bg-blue-600 text-white font-black shadow-md shadow-blue-200 active:scale-95">매도</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 하단 네비게이션 -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-3 text-center py-2 z-30">
+      <button onclick="switchStudentTab('market')" id="navMarket" class="text-indigo-600 flex flex-col items-center gap-0.5 text-[11px] font-black">
+        <span class="text-lg">📊</span><span>주식 거래</span>
+      </button>
+      <button onclick="switchStudentTab('hint')" id="navHint" class="text-slate-400 flex flex-col items-center gap-0.5 text-[11px] font-bold">
+        <span class="text-lg">🕵️</span><span>힌트 상점</span>
+      </button>
+      <button onclick="switchStudentTab('rank')" id="navRank" class="text-slate-400 flex flex-col items-center gap-0.5 text-[11px] font-bold">
+        <span class="text-lg">🏆</span><span>랭킹</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    
+    // ================= 🔥 Firebase 실시간 서버 설정 (stockgame-89f27) =================
+    const firebaseConfig = {
+      apiKey: "AIzaSyAm9W_kyYRxCJI5CXVWm_iUWUx-rF6zl9U",
+      authDomain: "stockgame-89f27.firebaseapp.com",
+      databaseURL: "https://stockgame-89f27-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "stockgame-89f27",
+      storageBucket: "stockgame-89f27.firebasestorage.app",
+      messagingSenderId: "434565104478",
+      appId: "1:434565104478:web:26a8fd7f8b27369f07c5cf",
+      measurementId: "G-L87RQY0TCG"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const GAME_REF = db.ref('stock_game');
+
+    // 연결 상태 표시
+    db.ref('.info/connected').on('value', (snap) => {
+      const el = document.getElementById('connBadge');
+      if (!el) return;
+      if (snap.val() === true) {
+        el.textContent = '● 실시간 연결됨';
+        el.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white';
+      } else {
+        el.textContent = '● 연결 중...';
+        el.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white';
+      }
+    });
+
+    // ================= 공통 데이터 & 유틸 (v2 기준: 5% 단위 / 기본 -20%~+30%) =================
+    const INITIAL_CASH = 1000000;
+    const ROUND_SECONDS = 240; // 4분
+
+    const BASE_STOCKS = [
+      { id: 'meal',    name: '급식전자',     desc: '급식·매점 관련주 (안정형)',     price: 10000, icon: '🍱' },
+      { id: 'sleep',   name: '수면제제약',   desc: '수업시간 졸음 관련주 (중위험)', price: 15000, icon: '😴' },
+      { id: 'yaja',    name: '야자탈출엔터', desc: '자습·조퇴 관련주 (고변동)',     price: 20000, icon: '🏃' },
+      { id: 'princ',   name: '교장쌤모터스', desc: '학교 행사·훈화 테마주',         price: 12000, icon: '🎤' },
+      { id: 'record',  name: '생기부바이오', desc: '수행·시험 관련주 (고위험)',     price: 25000, icon: '📚' }
+    ];
+
+    const SCENARIOS = [
+      {
+        round: 1,
+        news: '신학기 개학! 점심시간 매점 대기줄이 운동장까지 이어졌다는 제보.',
+        hint1: '먹을거리와 학업 관련주에 훈풍이 불고, 졸음 관련주는 약세가 예상됩니다.',
+        hint2: '[확정] 급식전자 +25% 상승, 수면제제약 -15% 하락!',
+        changes: { meal: 25, sleep: -15, yaja: 10, princ: 5, record: 15 }
+      },
+      {
+        round: 2,
+        news: '오늘 5교시 자습 감독 선생님이 갑작스럽게 교체된다는 소문 확산!',
+        hint1: '교실에 역대급 낮잠 분위기가 감돌 것 같습니다... (수면제제약 주목!)',
+        hint2: '[확정] 수면제제약 +55% 대폭등! / 야자탈출엔터 -20% 하락',
+        changes: { meal: -10, sleep: 55, yaja: -20, princ: 15, record: 10 }
+      },
+      {
+        round: 3,
+        news: '속보: 교장 선생님, 월요일 훈화 말씀 원고를 집에 두고 오셨다!',
+        hint1: '마이크를 잡은 분의 행보에 시장이 폭발적으로 들썩이고 있습니다!',
+        hint2: '[확정] 교장쌤모터스 +60% 대폭등! / 생기부바이오 -15% 하락',
+        changes: { meal: 10, sleep: -15, yaja: 20, princ: 60, record: -15 }
+      },
+      {
+        round: 4,
+        news: '긴급 공지: 다음 주 화요일 수행평가 3개가 같은 날로 몰렸다!',
+        hint1: '학생들의 한숨 소리가 깊어지며 학업 관련 종목에 큰 충격이 옵니다...',
+        hint2: '[확정] 생기부바이오 -40% 대폭락! / 수면제제약 +25% 상승',
+        changes: { meal: 15, sleep: 25, yaja: -15, princ: -10, record: -40 }
+      },
+      {
+        round: 5,
+        news: '오늘 급식 메뉴 긴급 변경: 떡볶이 → 수제 등심 돈가스 & 샤인머스캣 확정!',
+        hint1: '급식실 앞에서 벌써부터 전교생 환호성이 터져 나왔습니다!',
+        hint2: '[확정] 급식전자 +65% 대폭등! / 교장쌤모터스 -20% 하락',
+        changes: { meal: 65, sleep: -20, yaja: 15, princ: -20, record: 10 }
+      },
+      {
+        round: 6,
+        news: '교육청 공문: 오늘 전교생 야간자율학습 1교시 단축 검토 중!',
+        hint1: '하교 시계를 바라보는 눈빛들이 뜨거워집니다. 수면제제약은 크게 주의하세요!',
+        hint2: '[확정] 야자탈출엔터 +30% 상승, 수면제제약 -40% 대폭락!',
+        changes: { meal: -10, sleep: -40, yaja: 30, princ: 10, record: -15 }
+      },
+      {
+        round: 7,
+        news: '비상! 매점 냉동고 고장 발생으로 아이스크림·냉동만두 전량 회수 소동.',
+        hint1: '먹거리 시장에 역대급 찬바람이 불어닥칠 것으로 예상됩니다...',
+        hint2: '[확정] 급식전자 -40% 대폭락! / 생기부바이오 +25% 상승',
+        changes: { meal: -40, sleep: 15, yaja: -15, princ: 20, record: 25 }
+      },
+      {
+        round: 8,
+        news: '담임 선생님: "생기부 세특 마감 3일 남았다, 제출 안 한 사람 전부 교무실로!"',
+        hint1: '교무실 앞이 인산인해! 학업 관련주가 로켓을 타고, 탈출 관련주는 추락합니다!',
+        hint2: '[확정] 생기부바이오 +75% 대폭등! / 야자탈출엔터 -40% 대폭락!',
+        changes: { meal: 10, sleep: -20, yaja: -40, princ: -15, record: 75 }
+      },
+      {
+        round: 9,
+        news: '[파이널 전야] 학교 축제 취소 확정?! 학생회 긴급 회의 소집!',
+        hint1: '행사 테마주에 대형 악재가 터졌습니다. 빠르게 대피하세요!',
+        hint2: '[확정] 교장쌤모터스 -40% 대폭락! / 급식전자 +20% 상승',
+        changes: { meal: 20, sleep: 15, yaja: 25, princ: -40, record: -20 }
+      },
+      {
+        round: 10,
+        news: '[최종 라운드] 교장 쌤 깜짝 선언: "오늘 전교생 야자 전면 면제 & 내일 휴교 검토!"',
+        hint1: '역대급 마지막 대반전 장세! 탈출 관련주가 폭주합니다!',
+        hint2: '[확정] 야자탈출엔터 +80% 대폭등! / 수면제제약 -20% 하락',
+        changes: { meal: 25, sleep: -20, yaja: 80, princ: 30, record: -20 }
+      }
+    ];
+
+    const MINI_GAMES = {
+      rps:    { title: '✊✌️✋ 선생님과 참참참·가위바위보!', desc: '모두 자리에서 일어나세요! 선생님을 이긴 최후의 생존자에게 코인 +1개 지급!' },
+      quiz:   { title: '⚡ 우리 학교 초성 퀴즈!', desc: '선생님이 부르는 초성을 보고 가장 먼저 손을 들어 정답을 맞힌 학생에게 코인 +1개!' },
+      nunchi: { title: '👀 눈치게임 (숫자 외치기)', desc: '1부터 순서대로 외치기! 동시에 말하거나 마지막 남은 사람은 탈락, 생존자에게 코인 +1개!' },
+      item:   { title: '🏃 물건 빨리 가져오기!', desc: '선생님이 부르는 조건에 맞는 물건을 가장 먼저 앞으로 가져온 3명에게 코인 +1개!' }
+    };
+
+    function getDefaultState() {
+      const stocks = {};
+      BASE_STOCKS.forEach(s => stocks[s.id] = { ...s, changeRate: 0 });
+      return {
+        round: 0,
+        news: '곧 1라운드가 시작됩니다. 잠시만 기다려 주세요!',
+        timerSec: ROUND_SECONDS,
+        timerRunning: false,
+        stocks,
+        players: {},
+        miniGame: null
+      };
+    }
+
+    function fmtWon(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
+    function fmtTime(sec) {
+      const m = Math.floor((sec || 0) / 60);
+      const s = (sec || 0) % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+    function calcTotalAsset(player, stocks) {
+      let stockVal = 0;
+      if (player.holdings && stocks) {
+        Object.entries(player.holdings).forEach(([sid, qty]) => {
+          if (stocks[sid]) stockVal += stocks[sid].price * qty;
+        });
+      }
+      return (player.cash || 0) + stockVal;
+    }
+
+    let currentState = getDefaultState();
+
+
+    let myId = localStorage.getItem('SCHOOL_STOCK_MY_ID') || '';
+    let activeStudentTab = 'market';
+    let selectedStockId = null;
+
+    GAME_REF.on('value', (snap) => {
+      const val = snap.val();
+      if (val) {
+        currentState = {
+          ...getDefaultState(),
+          ...val,
+          stocks: val.stocks || getDefaultState().stocks,
+          players: val.players || {}
+        };
+      } else {
+        currentState = getDefaultState();
+      }
+      renderAll();
+      if (selectedStockId) renderTradeModal();
+    });
+
+    function joinGame() {
+      const name = document.getElementById('nicknameInput').value.trim();
+      if (!name) return alert('학번과 이름을 입력해 주세요!');
+      if (!myId) {
+        myId = 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        localStorage.setItem('SCHOOL_STOCK_MY_ID', myId);
+      }
+      const pRef = GAME_REF.child('players/' + myId);
+      pRef.once('value', (snap) => {
+        if (!snap.exists()) {
+          pRef.set({ id: myId, name, cash: INITIAL_CASH, coins: 0, holdings: {}, purchasedHints: [] });
+        } else {
+          pRef.update({ name });
+        }
+      });
+    }
+
+    function switchStudentTab(tab) {
+      activeStudentTab = tab;
+      document.getElementById('stTabMarket').classList.toggle('hidden', tab !== 'market');
+      document.getElementById('stTabHint').classList.toggle('hidden', tab !== 'hint');
+      document.getElementById('stTabRank').classList.toggle('hidden', tab !== 'rank');
+      ['market', 'hint', 'rank'].forEach(t => {
+        const el = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+        el.className = t === tab
+          ? 'text-indigo-600 flex flex-col items-center gap-0.5 text-[11px] font-black'
+          : 'text-slate-400 flex flex-col items-center gap-0.5 text-[11px] font-bold';
+      });
+      renderAll();
+    }
+
+    function openTradeModal(stockId) {
+      if (currentState.miniGame && currentState.miniGame.freeze) return alert('미니게임 진행 중에는 거래할 수 없습니다.');
+      if (currentState.round >= 10 && currentState.timerSec === 0) return alert('모든 거래가 마감되었습니다!');
+      selectedStockId = stockId;
+      document.getElementById('tmQtyInput').value = 1;
+      document.getElementById('tradeModal').classList.remove('hidden');
+      renderTradeModal();
+    }
+    function closeTradeModal() { selectedStockId = null; document.getElementById('tradeModal').classList.add('hidden'); }
+    function renderTradeModal() {
+      if (!selectedStockId) return;
+      const stock = currentState.stocks[selectedStockId];
+      const me = currentState.players[myId];
+      if (!stock || !me) return;
+      const holdings = me.holdings || {};
+      document.getElementById('tmStockName').textContent = `${stock.icon} ${stock.name}`;
+      document.getElementById('tmStockDesc').textContent = stock.desc;
+      document.getElementById('tmPrice').textContent = fmtWon(stock.price);
+      document.getElementById('tmOwned').textContent = `${holdings[selectedStockId] || 0}주`;
+      document.getElementById('tmCash').textContent = fmtWon(me.cash || 0);
+    }
+    function changeQty(delta) {
+      const el = document.getElementById('tmQtyInput');
+      el.value = Math.max(1, (parseInt(el.value, 10) || 1) + delta);
+    }
+    function setTradeQty(val) {
+      const stock = currentState.stocks[selectedStockId];
+      const me = currentState.players[myId];
+      if (!stock || !me) return;
+      const maxBuy = Math.floor((me.cash || 0) / stock.price);
+      const el = document.getElementById('tmQtyInput');
+      if (val === 'max') el.value = Math.max(1, maxBuy);
+      else if (val === 'half') el.value = Math.max(1, Math.floor(maxBuy / 2));
+      else el.value = val;
+    }
+
+    function executeTrade(type) {
+      if (currentState.miniGame && currentState.miniGame.freeze) return alert('미니게임 중에는 거래가 정지됩니다.');
+      const me = currentState.players[myId];
+      const stock = currentState.stocks[selectedStockId];
+      if (!me || !stock) return;
+      const qty = Math.max(1, parseInt(document.getElementById('tmQtyInput').value, 10) || 1);
+      const total = stock.price * qty;
+      const holdings = me.holdings || {};
+      const owned = holdings[selectedStockId] || 0;
+
+      if (type === 'buy') {
+        if ((me.cash || 0) < total) return alert('현금이 부족합니다!');
+        GAME_REF.child('players/' + myId).update({
+          cash: (me.cash || 0) - total,
+          [`holdings/${selectedStockId}`]: owned + qty
+        });
+      } else {
+        if (owned < qty) return alert('보유 수량이 부족합니다!');
+        GAME_REF.child('players/' + myId).update({
+          cash: (me.cash || 0) + total,
+          [`holdings/${selectedStockId}`]: owned - qty
+        });
+      }
+      closeTradeModal();
+    }
+
+    function buyHint(level) {
+      const me = currentState.players[myId];
+      if (!me) return;
+      const nextR = (currentState.round || 0) + 1;
+      if (nextR > SCENARIOS.length) return alert('마지막 라운드가 종료되어 더 이상 힌트가 없습니다.');
+      const cost = level === 1 ? 1 : 2;
+      if ((me.coins || 0) < cost) return alert(`코인이 부족합니다! (필요: ${cost}코인)`);
+      const hints = Array.isArray(me.purchasedHints) ? me.purchasedHints : Object.values(me.purchasedHints || {});
+      if (hints.some(h => h.round === nextR && h.level === level)) return alert('이미 구매한 힌트입니다!');
+
+      const sc = SCENARIOS[nextR - 1];
+      const newHints = [{ round: nextR, level, text: level === 1 ? sc.hint1 : sc.hint2 }, ...hints];
+      GAME_REF.child('players/' + myId).update({
+        coins: (me.coins || 0) - cost,
+        purchasedHints: newHints
+      });
+    }
+
+    function renderAll() {
+      const st = currentState;
+      const playersArr = Object.values(st.players || {}).map(p => ({
+        ...p,
+        totalAsset: calcTotalAsset(p, st.stocks),
+        rate: ((calcTotalAsset(p, st.stocks) - INITIAL_CASH) / INITIAL_CASH) * 100
+      })).sort((a, b) => b.totalAsset - a.totalAsset);
+
+      const me = st.players[myId];
+      document.getElementById('joinOverlay').classList.toggle('hidden', !!me);
+      if (!me) return;
+
+      const holdings = me.holdings || {};
+      const total = calcTotalAsset(me, st.stocks);
+      const rate = ((total - INITIAL_CASH) / INITIAL_CASH) * 100;
+      document.getElementById('stRoundBadge').textContent = st.round === 0 ? '입장 대기' : `${st.round} / 10 라운드`;
+      document.getElementById('stNickname').textContent = me.name;
+      document.getElementById('stTotalAsset').textContent = fmtWon(total);
+      document.getElementById('stProfitRate').textContent = `수익률 ${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
+      document.getElementById('stProfitRate').className = `text-xs font-bold mt-0.5 ${rate > 0 ? 'text-rose-200' : rate < 0 ? 'text-sky-200' : 'text-indigo-200'}`;
+      document.getElementById('stCoins').textContent = me.coins || 0;
+      document.getElementById('stCash').textContent = Math.round(me.cash || 0).toLocaleString('ko-KR');
+      document.getElementById('stNewsText').textContent = st.news || '';
+      document.getElementById('stTimerText').textContent = fmtTime(st.timerSec);
+
+      const mgBanner = document.getElementById('studentMiniGameBanner');
+      if (st.miniGame) {
+        mgBanner.classList.remove('hidden');
+        document.getElementById('smgTitle').textContent = st.miniGame.title;
+        document.getElementById('smgDesc').textContent = st.miniGame.desc;
+        document.getElementById('smgFrozenNotice').classList.toggle('hidden', !st.miniGame.freeze);
+      } else {
+        mgBanner.classList.add('hidden');
+      }
+
+      document.getElementById('stockList').innerHTML = BASE_STOCKS.map(bs => {
+        const s = st.stocks[bs.id] || bs;
+        const owned = holdings[bs.id] || 0;
+        const r = s.changeRate || 0;
+        const badge = r >= 50 ? 'bg-rose-600 text-white animate-pulse' : r > 0 ? 'text-rose-600 bg-rose-50' : r <= -35 ? 'bg-blue-700 text-white animate-pulse' : r < 0 ? 'text-blue-600 bg-blue-50' : 'text-slate-500 bg-slate-100';
+        const tag = r >= 50 ? ' 🚀대폭등' : r <= -35 ? ' 📉대폭락' : '';
+        return `
+          <button onclick="openTradeModal('${s.id}')" class="w-full bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex items-center justify-between text-left active:scale-[0.98] transition">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-slate-100 flex items-center justify-center text-2xl">${s.icon}</div>
+              <div>
+                <div class="font-black text-slate-900 text-sm">${s.name}</div>
+                <div class="text-[11px] text-slate-500">보유: <b class="text-indigo-600">${owned}주</b></div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="font-black text-slate-900 tabular-nums">${fmtWon(s.price)}</div>
+              <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-black tabular-nums ${badge}">
+                ${r > 0 ? '+' : ''}${r}%${tag}
+              </span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const myHints = Array.isArray(me.purchasedHints) ? me.purchasedHints : Object.values(me.purchasedHints || {});
+      const nextR = (st.round || 0) + 1;
+      const shopEl = document.getElementById('hintShopContent');
+      if (nextR > SCENARIOS.length) {
+        shopEl.innerHTML = `<div class="bg-white rounded-2xl p-4 text-center text-xs text-slate-500 border border-slate-200">모든 라운드의 힌트가 종료되었습니다.</div>`;
+      } else {
+        const bought1 = myHints.some(h => h.round === nextR && h.level === 1);
+        const bought2 = myHints.some(h => h.round === nextR && h.level === 2);
+        shopEl.innerHTML = `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-black text-slate-900">일반 찌라시 (${nextR}R 대비)</div>
+              <div class="text-xs text-slate-500 mt-0.5">가장 크게 움직일 종목의 간접 암시</div>
+            </div>
+            <button onclick="buyHint(1)" ${bought1 ? 'disabled' : ''} class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black ${bought1 ? 'bg-slate-200 text-slate-500' : 'bg-amber-400 text-amber-950'}">
+              ${bought1 ? '구매완료' : '🪙 1코인'}
+            </button>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-amber-300 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-black text-slate-900">확정 내부정보 (${nextR}R 대비)</div>
+              <div class="text-xs text-slate-500 mt-0.5">핵심 종목의 정확한 상승·하락 공개</div>
+            </div>
+            <button onclick="buyHint(2)" ${bought2 ? 'disabled' : ''} class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black ${bought2 ? 'bg-slate-200 text-slate-500' : 'bg-rose-500 text-white'}">
+              ${bought2 ? '구매완료' : '🪙 2코인'}
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById('myHintsList').innerHTML = myHints.length === 0
+        ? `<div class="text-center py-6 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">아직 구매한 힌트가 없습니다.</div>`
+        : myHints.map(h => `
+          <div class="bg-white rounded-2xl p-3.5 border border-indigo-200 shadow-sm space-y-1">
+            <span class="text-[11px] font-black text-indigo-600">${h.round}라운드 ${h.level === 1 ? '일반 찌라시' : '확정 내부정보'}</span>
+            <div class="text-xs font-bold text-slate-800 leading-relaxed">${h.text}</div>
+          </div>
+        `).join('');
+
+      document.getElementById('stRankList').innerHTML = playersArr.length === 0
+        ? `<div class="text-center py-8 text-xs text-slate-400">참가자가 없습니다.</div>`
+        : playersArr.map((p, idx) => `
+          <div class="bg-white rounded-2xl p-3.5 border ${p.id === myId ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200'} flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black ${idx === 0 ? 'bg-amber-400 text-amber-950' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-orange-200 text-orange-900' : 'bg-slate-100 text-slate-500'}">${idx + 1}</span>
+              <div>
+                <div class="text-sm font-black text-slate-900">${p.name} ${p.id === myId ? '<span class="text-[10px] text-indigo-600">(나)</span>' : ''}</div>
+                <div class="text-[11px] text-slate-500">🪙 ${p.coins || 0}코인</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-sm font-black tabular-nums">${fmtWon(p.totalAsset)}</div>
+              <div class="text-[11px] font-bold tabular-nums ${p.rate > 0 ? 'text-rose-500' : p.rate < 0 ? 'text-blue-600' : 'text-slate-400'}">${p.rate >= 0 ? '+' : ''}${p.rate.toFixed(1)}%</div>
+            </div>
+          </div>
+        `).join('');
+    }
+  </script>
+</body>
+</html>

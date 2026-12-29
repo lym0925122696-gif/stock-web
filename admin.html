@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[선생님 전용] 학교 모의주식 호스트 전광판</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body { font-family: 'Pretendard', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- 관리자 로그인 화면 -->
+  <div id="adminLoginOverlay" class="fixed inset-0 bg-slate-900 z-50 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-7 shadow-2xl space-y-4 text-center">
+      <div class="text-4xl">🔐</div>
+      <h1 class="text-xl font-black text-slate-900">선생님 전용 로그인</h1>
+      <p class="text-xs text-slate-500">호스트 전광판에 접속하려면 관리자 비밀번호를 입력하세요.<br/><span class="text-slate-400">(기본 비밀번호: <b>1234</b>)</span></p>
+      <input id="adminPwInput" type="password" placeholder="비밀번호 입력"
+             class="w-full px-4 py-3 rounded-2xl border border-slate-300 text-center font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+             onkeydown="if(event.key==='Enter') checkAdminLogin()" />
+      <button onclick="checkAdminLogin()" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold shadow-lg transition">
+        로그인
+      </button>
+    </div>
+  </div>
+
+  <!-- 관리자 메인 전광판 -->
+  <div id="adminDashboard" class="hidden max-w-7xl mx-auto p-4 sm:p-6 space-y-5">
+    
+    <header class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl shadow-md">🏫</div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xl font-black text-slate-900">학교 모의주식 호스트 전광판</h1>
+            <span id="adRoundBadge" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-black">0 / 10 라운드</span>
+            <span id="connBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">연결 중...</span>
+          </div>
+          <p id="adCurrentNews" class="text-sm text-slate-600 font-medium mt-0.5">학생들이 입장하면 [다음 라운드 진행] 버튼을 눌러 게임을 시작하세요.</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="bg-slate-900 text-white px-4 py-2 rounded-2xl font-mono text-2xl font-black tabular-nums" id="adTimer">04:00</div>
+        <button onclick="toggleTimer()" id="btnTimerToggle" class="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-sm">▶ 타이머 시작</button>
+        <button onclick="nextRound()" id="btnNextRound" class="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-200">
+          다음 라운드 진행 ▶
+        </button>
+        <button onclick="resetGame()" class="px-3 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs">초기화</button>
+        <button onclick="logoutAdmin()" class="px-3 py-3 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-600 font-bold text-xs">로그아웃</button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 space-y-5">
+        <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-black text-slate-900">📈 실시간 종목 전광판</h2>
+            <span class="text-xs text-slate-400">5% 단위 · 기본 -20~+30% · 대폭등/대폭락 각 1회</span>
+          </div>
+          <div id="adStockGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+        </section>
+
+        <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-black text-slate-900">🎮 돌발 오프라인 미니게임 (호스트 선택형)</h2>
+              <p class="text-xs text-slate-500">버튼을 누르면 모든 학생 스마트폰 화면에 게임 안내가 뜹니다.</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+              <input type="checkbox" id="chkFreezeTrade" checked class="w-4 h-4 accent-rose-600" />
+              게임 중 거래 정지
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button onclick="startMiniGame('rps')" class="p-3 rounded-2xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-left transition">
+              <div class="text-xl">✊✌️✋</div>
+              <div class="text-xs font-black mt-1">참참참·가위바위보</div>
+              <div class="text-[11px] text-slate-500">서바이벌</div>
+            </button>
+            <button onclick="startMiniGame('quiz')" class="p-3 rounded-2xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-left transition">
+              <div class="text-xl">⚡</div>
+              <div class="text-xs font-black mt-1">학교 초성 퀴즈</div>
+              <div class="text-[11px] text-slate-500">스피드</div>
+            </button>
+            <button onclick="startMiniGame('nunchi')" class="p-3 rounded-2xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-left transition">
+              <div class="text-xl">👀</div>
+              <div class="text-xs font-black mt-1">눈치게임</div>
+              <div class="text-[11px] text-slate-500">숫자 외치기</div>
+            </button>
+            <button onclick="startMiniGame('item')" class="p-3 rounded-2xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-left transition">
+              <div class="text-xl">🏃</div>
+              <div class="text-xs font-black mt-1">물건 빨리 가져오기</div>
+              <div class="text-[11px] text-slate-500">순발력</div>
+            </button>
+          </div>
+          <div id="adMiniGameActiveBox" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-3 flex items-center justify-between">
+            <div class="text-sm font-black text-rose-700" id="adMiniGameActiveText">미니게임 진행 중!</div>
+            <button onclick="stopMiniGame()" class="px-4 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black">미니게임 종료 → 본 게임 복귀</button>
+          </div>
+        </section>
+
+        <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-2.5">
+          <h2 class="text-sm font-black text-slate-700">📋 다음 라운드 예정 시나리오 (선생님 전용 미리보기)</h2>
+          <div id="adNextScenarioPreview" class="bg-slate-50 rounded-2xl p-3.5 text-xs space-y-1.5 text-slate-700"></div>
+        </section>
+      </div>
+
+      <div class="lg:col-span-5 space-y-5">
+        <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-black text-slate-900">🏆 학생 랭킹 & 코인 지급 (<span id="adPlayerCount">0</span>명)</h2>
+              <p class="text-xs text-slate-500">미니게임 승자에게 <b>+1 코인</b>을 눌러주세요.</p>
+            </div>
+          </div>
+          <div id="adPlayerList" class="space-y-2 max-h-[540px] overflow-y-auto pr-1"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 🔑 선생님 비밀번호 (원하는 번호로 바꾸세요)
+    const ADMIN_PASSWORD = '1234';
+
+    
+    // ================= 🔥 Firebase 실시간 서버 설정 (stockgame-89f27) =================
+    const firebaseConfig = {
+      apiKey: "AIzaSyAm9W_kyYRxCJI5CXVWm_iUWUx-rF6zl9U",
+      authDomain: "stockgame-89f27.firebaseapp.com",
+      databaseURL: "https://stockgame-89f27-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "stockgame-89f27",
+      storageBucket: "stockgame-89f27.firebasestorage.app",
+      messagingSenderId: "434565104478",
+      appId: "1:434565104478:web:26a8fd7f8b27369f07c5cf",
+      measurementId: "G-L87RQY0TCG"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const GAME_REF = db.ref('stock_game');
+
+    // 연결 상태 표시
+    db.ref('.info/connected').on('value', (snap) => {
+      const el = document.getElementById('connBadge');
+      if (!el) return;
+      if (snap.val() === true) {
+        el.textContent = '● 실시간 연결됨';
+        el.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white';
+      } else {
+        el.textContent = '● 연결 중...';
+        el.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white';
+      }
+    });
+
+    // ================= 공통 데이터 & 유틸 (v2 기준: 5% 단위 / 기본 -20%~+30%) =================
+    const INITIAL_CASH = 1000000;
+    const ROUND_SECONDS = 240; // 4분
+
+    const BASE_STOCKS = [
+      { id: 'meal',    name: '급식전자',     desc: '급식·매점 관련주 (안정형)',     price: 10000, icon: '🍱' },
+      { id: 'sleep',   name: '수면제제약',   desc: '수업시간 졸음 관련주 (중위험)', price: 15000, icon: '😴' },
+      { id: 'yaja',    name: '야자탈출엔터', desc: '자습·조퇴 관련주 (고변동)',     price: 20000, icon: '🏃' },
+      { id: 'princ',   name: '교장쌤모터스', desc: '학교 행사·훈화 테마주',         price: 12000, icon: '🎤' },
+      { id: 'record',  name: '생기부바이오', desc: '수행·시험 관련주 (고위험)',     price: 25000, icon: '📚' }
+    ];
+
+    const SCENARIOS = [
+      {
+        round: 1,
+        news: '신학기 개학! 점심시간 매점 대기줄이 운동장까지 이어졌다는 제보.',
+        hint1: '먹을거리와 학업 관련주에 훈풍이 불고, 졸음 관련주는 약세가 예상됩니다.',
+        hint2: '[확정] 급식전자 +25% 상승, 수면제제약 -15% 하락!',
+        changes: { meal: 25, sleep: -15, yaja: 10, princ: 5, record: 15 }
+      },
+      {
+        round: 2,
+        news: '오늘 5교시 자습 감독 선생님이 갑작스럽게 교체된다는 소문 확산!',
+        hint1: '교실에 역대급 낮잠 분위기가 감돌 것 같습니다... (수면제제약 주목!)',
+        hint2: '[확정] 수면제제약 +55% 대폭등! / 야자탈출엔터 -20% 하락',
+        changes: { meal: -10, sleep: 55, yaja: -20, princ: 15, record: 10 }
+      },
+      {
+        round: 3,
+        news: '속보: 교장 선생님, 월요일 훈화 말씀 원고를 집에 두고 오셨다!',
+        hint1: '마이크를 잡은 분의 행보에 시장이 폭발적으로 들썩이고 있습니다!',
+        hint2: '[확정] 교장쌤모터스 +60% 대폭등! / 생기부바이오 -15% 하락',
+        changes: { meal: 10, sleep: -15, yaja: 20, princ: 60, record: -15 }
+      },
+      {
+        round: 4,
+        news: '긴급 공지: 다음 주 화요일 수행평가 3개가 같은 날로 몰렸다!',
+        hint1: '학생들의 한숨 소리가 깊어지며 학업 관련 종목에 큰 충격이 옵니다...',
+        hint2: '[확정] 생기부바이오 -40% 대폭락! / 수면제제약 +25% 상승',
+        changes: { meal: 15, sleep: 25, yaja: -15, princ: -10, record: -40 }
+      },
+      {
+        round: 5,
+        news: '오늘 급식 메뉴 긴급 변경: 떡볶이 → 수제 등심 돈가스 & 샤인머스캣 확정!',
+        hint1: '급식실 앞에서 벌써부터 전교생 환호성이 터져 나왔습니다!',
+        hint2: '[확정] 급식전자 +65% 대폭등! / 교장쌤모터스 -20% 하락',
+        changes: { meal: 65, sleep: -20, yaja: 15, princ: -20, record: 10 }
+      },
+      {
+        round: 6,
+        news: '교육청 공문: 오늘 전교생 야간자율학습 1교시 단축 검토 중!',
+        hint1: '하교 시계를 바라보는 눈빛들이 뜨거워집니다. 수면제제약은 크게 주의하세요!',
+        hint2: '[확정] 야자탈출엔터 +30% 상승, 수면제제약 -40% 대폭락!',
+        changes: { meal: -10, sleep: -40, yaja: 30, princ: 10, record: -15 }
+      },
+      {
+        round: 7,
+        news: '비상! 매점 냉동고 고장 발생으로 아이스크림·냉동만두 전량 회수 소동.',
+        hint1: '먹거리 시장에 역대급 찬바람이 불어닥칠 것으로 예상됩니다...',
+        hint2: '[확정] 급식전자 -40% 대폭락! / 생기부바이오 +25% 상승',
+        changes: { meal: -40, sleep: 15, yaja: -15, princ: 20, record: 25 }
+      },
+      {
+        round: 8,
+        news: '담임 선생님: "생기부 세특 마감 3일 남았다, 제출 안 한 사람 전부 교무실로!"',
+        hint1: '교무실 앞이 인산인해! 학업 관련주가 로켓을 타고, 탈출 관련주는 추락합니다!',
+        hint2: '[확정] 생기부바이오 +75% 대폭등! / 야자탈출엔터 -40% 대폭락!',
+        changes: { meal: 10, sleep: -20, yaja: -40, princ: -15, record: 75 }
+      },
+      {
+        round: 9,
+        news: '[파이널 전야] 학교 축제 취소 확정?! 학생회 긴급 회의 소집!',
+        hint1: '행사 테마주에 대형 악재가 터졌습니다. 빠르게 대피하세요!',
+        hint2: '[확정] 교장쌤모터스 -40% 대폭락! / 급식전자 +20% 상승',
+        changes: { meal: 20, sleep: 15, yaja: 25, princ: -40, record: -20 }
+      },
+      {
+        round: 10,
+        news: '[최종 라운드] 교장 쌤 깜짝 선언: "오늘 전교생 야자 전면 면제 & 내일 휴교 검토!"',
+        hint1: '역대급 마지막 대반전 장세! 탈출 관련주가 폭주합니다!',
+        hint2: '[확정] 야자탈출엔터 +80% 대폭등! / 수면제제약 -20% 하락',
+        changes: { meal: 25, sleep: -20, yaja: 80, princ: 30, record: -20 }
+      }
+    ];
+
+    const MINI_GAMES = {
+      rps:    { title: '✊✌️✋ 선생님과 참참참·가위바위보!', desc: '모두 자리에서 일어나세요! 선생님을 이긴 최후의 생존자에게 코인 +1개 지급!' },
+      quiz:   { title: '⚡ 우리 학교 초성 퀴즈!', desc: '선생님이 부르는 초성을 보고 가장 먼저 손을 들어 정답을 맞힌 학생에게 코인 +1개!' },
+      nunchi: { title: '👀 눈치게임 (숫자 외치기)', desc: '1부터 순서대로 외치기! 동시에 말하거나 마지막 남은 사람은 탈락, 생존자에게 코인 +1개!' },
+      item:   { title: '🏃 물건 빨리 가져오기!', desc: '선생님이 부르는 조건에 맞는 물건을 가장 먼저 앞으로 가져온 3명에게 코인 +1개!' }
+    };
+
+    function getDefaultState() {
+      const stocks = {};
+      BASE_STOCKS.forEach(s => stocks[s.id] = { ...s, changeRate: 0 });
+      return {
+        round: 0,
+        news: '곧 1라운드가 시작됩니다. 잠시만 기다려 주세요!',
+        timerSec: ROUND_SECONDS,
+        timerRunning: false,
+        stocks,
+        players: {},
+        miniGame: null
+      };
+    }
+
+    function fmtWon(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
+    function fmtTime(sec) {
+      const m = Math.floor((sec || 0) / 60);
+      const s = (sec || 0) % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+    function calcTotalAsset(player, stocks) {
+      let stockVal = 0;
+      if (player.holdings && stocks) {
+        Object.entries(player.holdings).forEach(([sid, qty]) => {
+          if (stocks[sid]) stockVal += stocks[sid].price * qty;
+        });
+      }
+      return (player.cash || 0) + stockVal;
+    }
+
+    let currentState = getDefaultState();
+
+
+    GAME_REF.on('value', (snap) => {
+      const val = snap.val();
+      if (val) {
+        currentState = {
+          ...getDefaultState(),
+          ...val,
+          stocks: val.stocks || getDefaultState().stocks,
+          players: val.players || {}
+        };
+      } else {
+        const init = getDefaultState();
+        currentState = init;
+        GAME_REF.set(init);
+      }
+      renderAll();
+    });
+
+    function checkAdminLogin() {
+      const pw = document.getElementById('adminPwInput').value;
+      if (pw === ADMIN_PASSWORD) {
+        sessionStorage.setItem('SCHOOL_STOCK_ADMIN_AUTH', 'true');
+        showAdminUI();
+      } else {
+        alert('비밀번호가 일치하지 않습니다.');
+      }
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem('SCHOOL_STOCK_ADMIN_AUTH');
+      location.reload();
+    }
+
+    function showAdminUI() {
+      document.getElementById('adminLoginOverlay').classList.add('hidden');
+      document.getElementById('adminDashboard').classList.remove('hidden');
+      renderAll();
+    }
+
+    function nextRound() {
+      if ((currentState.round || 0) >= 10) return alert('이미 10라운드가 모두 완료되었습니다!');
+      const nextR = (currentState.round || 0) + 1;
+      const sc = SCENARIOS[nextR - 1];
+      const updatedStocks = { ...currentState.stocks };
+      BASE_STOCKS.forEach(bs => {
+        const rate = sc.changes[bs.id] || 0;
+        const prev = (updatedStocks[bs.id] && updatedStocks[bs.id].price) || bs.price;
+        updatedStocks[bs.id] = {
+          ...bs,
+          price: Math.max(500, Math.round((prev * (1 + rate / 100)) / 100) * 100),
+          changeRate: rate
+        };
+      });
+      GAME_REF.update({
+        round: nextR,
+        news: sc.news,
+        timerSec: ROUND_SECONDS,
+        miniGame: null,
+        stocks: updatedStocks
+      });
+    }
+
+    function toggleTimer() {
+      GAME_REF.update({ timerRunning: !currentState.timerRunning });
+    }
+
+    setInterval(() => {
+      if (sessionStorage.getItem('SCHOOL_STOCK_ADMIN_AUTH') !== 'true') return;
+      if (!currentState.timerRunning) return;
+      if ((currentState.timerSec || 0) > 0) {
+        GAME_REF.update({ timerSec: currentState.timerSec - 1 });
+      } else {
+        GAME_REF.update({ timerRunning: false });
+      }
+    }, 1000);
+
+    function startMiniGame(key) {
+      const mg = MINI_GAMES[key];
+      const freeze = document.getElementById('chkFreezeTrade').checked;
+      GAME_REF.update({
+        miniGame: { key, title: mg.title, desc: mg.desc, freeze },
+        timerRunning: false
+      });
+    }
+
+    function stopMiniGame() {
+      GAME_REF.update({ miniGame: null });
+    }
+
+    function giveCoin(pid, delta) {
+      const p = currentState.players[pid];
+      if (!p) return;
+      GAME_REF.child('players/' + pid).update({
+        coins: Math.max(0, (p.coins || 0) + delta)
+      });
+    }
+
+    function resetGame() {
+      if (!confirm('서버의 모든 학생 데이터와 라운드를 초기화할까요?')) return;
+      GAME_REF.set(getDefaultState());
+    }
+
+    function renderAll() {
+      const st = currentState;
+      const playersArr = Object.values(st.players || {}).map(p => ({
+        ...p,
+        totalAsset: calcTotalAsset(p, st.stocks),
+        rate: ((calcTotalAsset(p, st.stocks) - INITIAL_CASH) / INITIAL_CASH) * 100
+      })).sort((a, b) => b.totalAsset - a.totalAsset);
+
+      document.getElementById('adRoundBadge').textContent = `${st.round} / 10 라운드 ${st.round === 0 ? '(입장 대기)' : st.round === 10 ? '(최종)' : ''}`;
+      document.getElementById('adCurrentNews').textContent = st.news || '';
+      document.getElementById('adTimer').textContent = fmtTime(st.timerSec);
+      document.getElementById('btnTimerToggle').textContent = st.timerRunning ? '⏸ 일시정지' : '▶ 타이머 시작';
+      document.getElementById('btnNextRound').disabled = st.round >= 10;
+      document.getElementById('adPlayerCount').textContent = playersArr.length;
+
+      document.getElementById('adStockGrid').innerHTML = BASE_STOCKS.map(bs => {
+        const s = st.stocks[bs.id] || bs;
+        const r = s.changeRate || 0;
+        const badge = r >= 50 ? 'bg-rose-600 text-white' : r > 0 ? 'bg-rose-100 text-rose-600' : r <= -35 ? 'bg-blue-700 text-white' : r < 0 ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500';
+        const tag = r >= 50 ? ' 🚀대폭등' : r <= -35 ? ' 📉대폭락' : '';
+        return `
+          <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xl">${s.icon}</span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-black tabular-nums ${badge}">${r > 0 ? '+' : ''}${r}%${tag}</span>
+            </div>
+            <div class="font-black text-slate-900 text-sm">${s.name}</div>
+            <div class="text-lg font-black tabular-nums text-indigo-700">${fmtWon(s.price)}</div>
+          </div>
+        `;
+      }).join('');
+
+      const mgBox = document.getElementById('adMiniGameActiveBox');
+      if (st.miniGame) {
+        mgBox.classList.remove('hidden');
+        document.getElementById('adMiniGameActiveText').textContent = `진행 중: ${st.miniGame.title}`;
+      } else {
+        mgBox.classList.add('hidden');
+      }
+
+      const nextSc = SCENARIOS[st.round];
+      document.getElementById('adNextScenarioPreview').innerHTML = nextSc
+        ? `
+          <div><b>${nextSc.round}R 공개 뉴스:</b> ${nextSc.news}</div>
+          <div><b>1코인 힌트:</b> ${nextSc.hint1}</div>
+          <div><b>2코인 확정 힌트:</b> ${nextSc.hint2}</div>
+          <div class="pt-1 text-slate-500"><b>예정 변동률:</b> 급식전자 ${nextSc.changes.meal}% / 수면제제약 ${nextSc.changes.sleep}% / 야자탈출 ${nextSc.changes.yaja}% / 교장쌤 ${nextSc.changes.princ}% / 생기부 ${nextSc.changes.record}%</div>
+        `
+        : `<div class="text-slate-500">모든 10라운드 시나리오가 완료되었습니다.</div>`;
+
+      document.getElementById('adPlayerList').innerHTML = playersArr.length === 0
+        ? `<div class="text-center py-10 text-xs text-slate-400">아직 입장한 학생이 없습니다.</div>`
+        : playersArr.map((p, idx) => `
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-black flex items-center justify-center shrink-0">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-black text-slate-900 truncate">${p.name}</div>
+                <div class="text-[11px] text-slate-500 tabular-nums">${fmtWon(p.totalAsset)} (${p.rate >= 0 ? '+' : ''}${p.rate.toFixed(1)}%)</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-xs font-black text-amber-600 px-1.5">🪙 ${p.coins || 0}</span>
+              <button onclick="giveCoin('${p.id}', 1)" class="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-amber-950 text-xs font-black">+1 코인</button>
+              <button onclick="giveCoin('${p.id}', -1)" class="px-2 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 text-xs font-bold">-1</button>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    if (sessionStorage.getItem('SCHOOL_STOCK_ADMIN_AUTH') === 'true') {
+      showAdminUI();
+    }
+  </script>
+</body>
+</html>
