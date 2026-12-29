@@ -64,7 +64,7 @@
         <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-black text-slate-900">📈 실시간 종목 전광판</h2>
-            <span class="text-xs text-slate-400">5% 단위 · 기본 -20~+30% · 대폭등/대폭락 각 1회</span>
+            <span class="text-xs text-slate-400">5% 단위 · 속보 공개 후 다음 라운드에 시세 반영</span>
           </div>
           <div id="adStockGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
         </section>
@@ -325,20 +325,42 @@
       renderAll();
     }
 
+    // ✅ 핵심 수정: 속보는 이번 라운드(nextR) 것을 띄우고, 시세 변동은 직전 라운드(curR) 속보에 대한 결과를 반영
     function nextRound() {
-      if ((currentState.round || 0) >= 10) return alert('이미 10라운드가 모두 완료되었습니다!');
-      const nextR = (currentState.round || 0) + 1;
-      const sc = SCENARIOS[nextR - 1];
+      const curR = currentState.round || 0;
+      if (curR > 10) return alert('이미 모든 라운드와 최종 정산이 완료되었습니다!');
+
+      const nextR = curR + 1;
       const updatedStocks = { ...currentState.stocks };
-      BASE_STOCKS.forEach(bs => {
-        const rate = sc.changes[bs.id] || 0;
-        const prev = (updatedStocks[bs.id] && updatedStocks[bs.id].price) || bs.price;
-        updatedStocks[bs.id] = {
-          ...bs,
-          price: Math.max(500, Math.round((prev * (1 + rate / 100)) / 100) * 100),
-          changeRate: rate
-        };
-      });
+
+      // 직전 라운드(curR >= 1) 속보에 대한 시세 변동 반영
+      if (curR >= 1 && curR <= SCENARIOS.length) {
+        const prevSc = SCENARIOS[curR - 1];
+        BASE_STOCKS.forEach(bs => {
+          const rate = prevSc.changes[bs.id] || 0;
+          const prevPrice = (updatedStocks[bs.id] && updatedStocks[bs.id].price) || bs.price;
+          updatedStocks[bs.id] = {
+            ...bs,
+            price: Math.max(500, Math.round((prevPrice * (1 + rate / 100)) / 100) * 100),
+            changeRate: rate
+          };
+        });
+      }
+
+      // 10라운드 속보까지 끝난 뒤 한 번 더 누르면 최종 시세 반영 및 거래 마감
+      if (nextR > SCENARIOS.length) {
+        GAME_REF.update({
+          round: 10,
+          news: '[거래 마감] 모든 라운드가 종료되었습니다! 최종 수익률 랭킹을 확인하세요.',
+          timerSec: 0,
+          timerRunning: false,
+          miniGame: null,
+          stocks: updatedStocks
+        });
+        return;
+      }
+
+      const sc = SCENARIOS[nextR - 1];
       GAME_REF.update({
         round: nextR,
         news: sc.news,
@@ -396,11 +418,26 @@
         rate: ((calcTotalAsset(p, st.stocks) - INITIAL_CASH) / INITIAL_CASH) * 100
       })).sort((a, b) => b.totalAsset - a.totalAsset);
 
-      document.getElementById('adRoundBadge').textContent = `${st.round} / 10 라운드 ${st.round === 0 ? '(입장 대기)' : st.round === 10 ? '(최종)' : ''}`;
+      const isEnded = st.round >= 10 && st.timerSec === 0;
+      document.getElementById('adRoundBadge').textContent = isEnded
+        ? '10 / 10 라운드 (최종 마감)'
+        : `${st.round} / 10 라운드 ${st.round === 0 ? '(입장 대기)' : ''}`;
       document.getElementById('adCurrentNews').textContent = st.news || '';
       document.getElementById('adTimer').textContent = fmtTime(st.timerSec);
       document.getElementById('btnTimerToggle').textContent = st.timerRunning ? '⏸ 일시정지' : '▶ 타이머 시작';
-      document.getElementById('btnNextRound').disabled = st.round >= 10;
+
+      const nextBtn = document.getElementById('btnNextRound');
+      if (isEnded) {
+        nextBtn.disabled = true;
+        nextBtn.textContent = '게임 종료됨';
+      } else if (st.round === 10) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = '최종 결과 반영 & 마감 ▶';
+      } else {
+        nextBtn.disabled = false;
+        nextBtn.textContent = '다음 라운드 진행 ▶';
+      }
+
       document.getElementById('adPlayerCount').textContent = playersArr.length;
 
       document.getElementById('adStockGrid').innerHTML = BASE_STOCKS.map(bs => {
@@ -428,15 +465,24 @@
         mgBox.classList.add('hidden');
       }
 
+      const curSc = st.round >= 1 ? SCENARIOS[st.round - 1] : null;
       const nextSc = SCENARIOS[st.round];
-      document.getElementById('adNextScenarioPreview').innerHTML = nextSc
-        ? `
-          <div><b>${nextSc.round}R 공개 뉴스:</b> ${nextSc.news}</div>
-          <div><b>1코인 힌트:</b> ${nextSc.hint1}</div>
-          <div><b>2코인 확정 힌트:</b> ${nextSc.hint2}</div>
-          <div class="pt-1 text-slate-500"><b>예정 변동률:</b> 급식전자 ${nextSc.changes.meal}% / 수면제제약 ${nextSc.changes.sleep}% / 야자탈출 ${nextSc.changes.yaja}% / 교장쌤 ${nextSc.changes.princ}% / 생기부 ${nextSc.changes.record}%</div>
-        `
-        : `<div class="text-slate-500">모든 10라운드 시나리오가 완료되었습니다.</div>`;
+      let previewHtml = '';
+      if (isEnded) {
+        previewHtml = `<div class="text-slate-500">모든 라운드 시나리오와 최종 시세 반영이 완료되었습니다.</div>`;
+      } else {
+        if (curSc) {
+          previewHtml += `<div class="pb-1.5 mb-1.5 border-b border-slate-200 text-indigo-700"><b>다음 버튼 클릭 시 반영될 변동률 (${curSc.round}R 속보 결과):</b><br/>급식전자 ${curSc.changes.meal}% / 수면제제약 ${curSc.changes.sleep}% / 야자탈출 ${curSc.changes.yaja}% / 교장쌤 ${curSc.changes.princ}% / 생기부 ${curSc.changes.record}%</div>`;
+        }
+        if (nextSc) {
+          previewHtml += `
+            <div><b>다음(${nextSc.round}R) 공개 뉴스:</b> ${nextSc.news}</div>
+            <div><b>1코인 힌트:</b> ${nextSc.hint1}</div>
+            <div><b>2코인 확정 힌트:</b> ${nextSc.hint2}</div>
+          `;
+        }
+      }
+      document.getElementById('adNextScenarioPreview').innerHTML = previewHtml;
 
       document.getElementById('adPlayerList').innerHTML = playersArr.length === 0
         ? `<div class="text-center py-10 text-xs text-slate-400">아직 입장한 학생이 없습니다.</div>`
